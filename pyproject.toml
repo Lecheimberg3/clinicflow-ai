@@ -1,0 +1,9 @@
+[project]
+name = "clinicflow-ai"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+# Lets tests import `clinicflow` and `data` from the project root.
+pythonpath = ["."]
+testpaths = ["tests"]
