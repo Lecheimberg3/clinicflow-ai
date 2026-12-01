@@ -198,6 +198,50 @@ class Appointment(Base):
 
 
 # ---------------------------------------------------------------------------
+# Escalations to human staff
+# ---------------------------------------------------------------------------
+
+
+class EscalationCategory(enum.StrEnum):
+    EMERGENCY = "emergency"
+    MEDICAL_QUESTION = "medical_question"
+    NEW_PATIENT = "new_patient"
+    BILLING = "billing"
+    OTHER = "other"
+
+
+class EscalationStatus(enum.StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class Escalation(Base):
+    """A conversation the agent handed to staff.
+
+    `summary` may contain PHI (symptoms, callback number). It is for staff eyes
+    only and must never be logged or copied into the audit log.
+    """
+
+    __tablename__ = "escalations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clinic_id: Mapped[int] = mapped_column(ForeignKey("clinics.id"))
+    patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"))  # if verified
+    category: Mapped[EscalationCategory] = mapped_column(
+        Enum(EscalationCategory, values_callable=lambda e: [m.value for m in e])
+    )
+    summary: Mapped[str] = mapped_column(Text)  # PHI — never log
+    status: Mapped[EscalationStatus] = mapped_column(
+        Enum(EscalationStatus, values_callable=lambda e: [m.value for m in e]),
+        default=EscalationStatus.OPEN,
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)  # UTC
+
+    def __repr__(self) -> str:
+        return f"<Escalation id={self.id} category={self.category} status={self.status}>"
+
+
+# ---------------------------------------------------------------------------
 # Audit log
 # ---------------------------------------------------------------------------
 

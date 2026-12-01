@@ -8,8 +8,13 @@
 
 import os
 
+from dotenv import load_dotenv
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+# Read settings (DATABASE_URL, ANTHROPIC_API_KEY) from the .env file, if present.
+# Values already set in the environment win over .env.
+load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///clinicflow.db")
 

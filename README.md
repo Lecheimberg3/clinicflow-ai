@@ -19,6 +19,16 @@ cp .env.example .env
 python -m data.seed      # wipes and recreates clinicflow.db with fake data
 ```
 
+## Chat with the agent (terminal)
+
+Needs `ANTHROPIC_API_KEY` in `.env`. Calls the real Claude API (costs money).
+
+```bash
+python -m clinicflow.agent.cli
+```
+
+Try: "Hi, I'm Test Alvarez, born 1985-03-14. What appointments do I have?"
+
 ## Run tests
 
 ```bash
