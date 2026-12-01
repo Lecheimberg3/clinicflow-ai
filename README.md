@@ -1,0 +1,36 @@
+# ClinicFlow AI
+
+AI front desk for small dental & medical clinics. **Synthetic data only.**
+
+## Setup
+
+Requires Python 3.12+.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+## Create a demo database
+
+```bash
+python -m data.seed      # wipes and recreates clinicflow.db with fake data
+```
+
+## Chat with the agent (terminal)
+
+Needs `ANTHROPIC_API_KEY` in `.env`. Calls the real Claude API (costs money).
+
+```bash
+python -m clinicflow.agent.cli
+```
+
+Try: "Hi, I'm Test Alvarez, born 1985-03-14. What appointments do I have?"
+
+## Run tests
+
+```bash
+pytest
+```

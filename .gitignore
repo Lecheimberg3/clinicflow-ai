@@ -1,0 +1,12 @@
+# Secrets — never commit
+.env
+
+# Local databases (may contain data we don't want in git)
+*.db
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
