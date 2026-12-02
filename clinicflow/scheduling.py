@@ -109,7 +109,12 @@ def find_open_slots(
     duration = timedelta(minutes=appt_type.duration_minutes)
     step = timedelta(minutes=clinic.slot_interval_minutes)
 
-    query = select(Provider).where(Provider.clinic_id == clinic.id, Provider.is_active)
+    # Only active providers who offer this appointment type.
+    query = select(Provider).where(
+        Provider.clinic_id == clinic.id,
+        Provider.is_active,
+        Provider.appointment_types.any(AppointmentType.id == appt_type.id),
+    )
     if provider_id is not None:
         query = query.where(Provider.id == provider_id)
     providers = session.scalars(query).all()
@@ -330,6 +335,8 @@ def _check_provider_and_type(provider: Provider, appt_type: AppointmentType, act
         raise NotAllowed("This provider is not currently taking appointments.")
     if appt_type.staff_only and not is_staff(actor):
         raise NotAllowed(f"{appt_type.name} appointments can only be booked by clinic staff.")
+    if not provider.offers(appt_type):
+        raise NotAllowed(f"{provider.name} does not offer {appt_type.name} appointments.")
 
 
 def _check_can_change(appointment: Appointment, now: datetime | None) -> None:

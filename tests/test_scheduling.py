@@ -6,9 +6,10 @@ Seeded appointments (see data/seed.py):
   - Dr. Okafor, Thu 3 Dec, 10:00-10:45 Filling  (patient 2)
   - Kim Lee,    Tue 8 Dec, 08:00-09:00 Cleaning (patient 3)
 Working hours:
-  - Rivera: Mon-Wed 09-13 and 14-18
-  - Okafor: Wed-Fri 08-12 and 13-17
-  - Lee:    Tue-Sat 08-14
+  - Rivera: Mon-Wed 09-13 and 14-18   (dentist: Exam, Filling, Emergency)
+  - Okafor: Wed-Fri 08-12 and 13-17   (dentist: Exam, Filling, Emergency)
+  - Lee:    Tue-Sat 08-14             (hygienist: Cleaning)
+Durations: Cleaning 60, Exam 30, Filling 45, Emergency 30.
 """
 
 from datetime import date, datetime, time, timedelta
@@ -116,9 +117,9 @@ def test_slots_follow_the_15_minute_grid(db):
 
 
 def test_appointment_must_not_run_into_lunch_break(db):
-    times = slot_times(db, "Cleaning", WED_DEC_2, "Dr. Ana Rivera")  # 60 min
-    assert time(12, 0) in times  # 12:00-13:00 fits exactly
-    assert time(12, 15) not in times  # would end 13:15, during lunch
+    times = slot_times(db, "Filling", WED_DEC_2, "Dr. Ana Rivera")  # 45 min
+    assert time(12, 15) in times  # 12:15-13:00 fits exactly
+    assert time(12, 30) not in times  # would end 13:15, during lunch
     assert time(13, 0) not in times  # lunch
     assert time(13, 30) not in times  # lunch
     assert time(14, 0) in times  # afternoon block
@@ -133,8 +134,8 @@ def test_touching_blocks_are_merged(db):
     ]
     db.commit()
 
-    times = slot_times(db, "Cleaning", WED_DEC_2, "Dr. Ana Rivera")
-    assert time(11, 30) in times  # 11:30-12:30 spans both blocks
+    times = slot_times(db, "Filling", WED_DEC_2, "Dr. Ana Rivera")
+    assert time(11, 30) in times  # 11:30-12:15 spans both blocks
 
 
 def test_no_slots_on_providers_day_off(db):
@@ -155,10 +156,19 @@ def test_all_providers_are_searched_and_sorted(db):
         end_date=WED_DEC_2,
         now=NOW,
     )
+    # All three work on Wednesday, but only the two dentists do exams.
     assert {s.provider_id for s in slots} == {
-        provider(db, n).id for n in ("Dr. Ana Rivera", "Dr. Ben Okafor", "Kim Lee")
+        provider(db, n).id for n in ("Dr. Ana Rivera", "Dr. Ben Okafor")
     }
     assert slots == sorted(slots, key=lambda s: (s.start_at, s.provider_id))
+
+
+def test_only_providers_offering_the_type_get_slots(db):
+    cleaning = find_open_slots(db, appointment_type_id=appt_type(db, "Cleaning").id,
+                               start_date=WED_DEC_2, end_date=WED_DEC_2, now=NOW)
+    assert {s.provider_id for s in cleaning} == {provider(db, "Kim Lee").id}
+    # Asking for a dentist's cleaning slots gives nothing.
+    assert slot_times(db, "Cleaning", WED_DEC_2, "Dr. Ana Rivera") == []
 
 
 # --- Finding slots: overlaps ------------------------------------------------
@@ -177,10 +187,10 @@ def test_back_to_back_is_allowed(db):
 
 
 def test_longer_appointment_cannot_start_before_existing_one(db):
-    # Okafor has a filling Thu 10:00-10:45. A 60-min cleaning at 09:15 would end 10:15.
-    times = slot_times(db, "Cleaning", THU_DEC_3, "Dr. Ben Okafor")
-    assert time(9, 0) in times  # 09:00-10:00, ends exactly at 10:00
-    assert time(9, 15) not in times
+    # Okafor has a filling Thu 10:00-10:45. Another 45-min filling at 09:30 would end 10:15.
+    times = slot_times(db, "Filling", THU_DEC_3, "Dr. Ben Okafor")
+    assert time(9, 15) in times  # 09:15-10:00, ends exactly at 10:00
+    assert time(9, 30) not in times
     assert time(10, 30) not in times  # starts during the filling
     assert time(10, 45) in times
 
@@ -192,14 +202,14 @@ def test_cancelled_appointment_frees_the_slot(db):
 
 
 def test_patient_cannot_be_in_two_places_at_once(db):
-    # Patient 1 books Kim Lee Wed 09:00-09:30 ...
-    book(db, provider_name="Kim Lee", type_name="Exam",
+    # Patient 1 books a cleaning with Kim Lee Wed 09:00-10:00 ...
+    book(db, provider_name="Kim Lee", type_name="Cleaning",
          start_at=datetime(2026, 12, 2, 9, 0), patient_n=1)
-    # ... so for patient 1, Dr. Rivera at 09:00 / 09:15 that day is not offered.
+    # ... so for patient 1, a Dr. Rivera exam between 09:00 and 09:45 is not offered.
     times = slot_times(db, "Exam", WED_DEC_2, "Dr. Ana Rivera", patient_id=patient(db, 1).id)
     assert time(9, 0) not in times
-    assert time(9, 15) not in times
-    assert time(9, 30) in times
+    assert time(9, 45) not in times
+    assert time(10, 0) in times
     # Other patients still see 09:00.
     assert time(9, 0) in slot_times(db, "Exam", WED_DEC_2, "Dr. Ana Rivera")
 
@@ -209,12 +219,12 @@ def test_patient_cannot_be_in_two_places_at_once(db):
 
 def test_no_slots_in_the_past_or_within_one_hour(db):
     # Now is Tue 10:00. Kim Lee works Tue 08-14. Earliest allowed is 11:00.
-    times = slot_times(db, "Exam", TUE_DEC_1, "Kim Lee")
+    times = slot_times(db, "Cleaning", TUE_DEC_1, "Kim Lee")
     assert times[0] == time(11, 0)
 
 
 def test_no_slots_on_a_past_day(db):
-    assert slot_times(db, "Exam", date(2026, 11, 25), "Kim Lee") == []
+    assert slot_times(db, "Cleaning", date(2026, 11, 25), "Kim Lee") == []
 
 
 def test_no_slots_beyond_booking_horizon(db):
@@ -264,12 +274,28 @@ def test_cannot_double_book_a_slot(db):
 
 def test_cannot_book_in_the_past(db):
     with pytest.raises(SlotUnavailable, match="past or too soon"):
-        book(db, provider_name="Kim Lee", type_name="Exam", start_at=datetime(2026, 12, 1, 9, 0))
+        book(db, provider_name="Kim Lee", type_name="Cleaning",
+             start_at=datetime(2026, 12, 1, 9, 0))
 
 
 def test_cannot_book_with_less_than_one_hour_notice(db):
     with pytest.raises(SlotUnavailable, match="past or too soon"):
-        book(db, provider_name="Kim Lee", type_name="Exam", start_at=datetime(2026, 12, 1, 10, 30))
+        book(db, provider_name="Kim Lee", type_name="Cleaning",
+             start_at=datetime(2026, 12, 1, 10, 30))
+
+
+def test_cannot_book_type_the_provider_does_not_offer(db):
+    with pytest.raises(NotAllowed, match="does not offer Cleaning"):
+        book(db, provider_name="Dr. Ana Rivera", type_name="Cleaning",
+             start_at=datetime(2026, 12, 2, 9, 0))
+
+
+def test_cannot_reschedule_to_provider_who_does_not_offer_type(db):
+    appt = seeded_appointment(db, "Dr. Ana Rivera")  # an Exam
+    with pytest.raises(NotAllowed, match="does not offer Exam"):
+        reschedule_appointment(db, appointment_id=appt.id,
+                               new_provider_id=provider(db, "Kim Lee").id,
+                               new_start_at=datetime(2026, 12, 2, 9, 0), actor=AGENT, now=NOW)
 
 
 def test_cannot_book_too_far_ahead(db):
@@ -337,7 +363,8 @@ def test_unknown_ids_raise_not_found(db):
 def test_failed_booking_writes_nothing(db):
     before = (db.query(Appointment).count(), db.query(AuditLog).count())
     with pytest.raises(SlotUnavailable):
-        book(db, provider_name="Kim Lee", type_name="Exam", start_at=datetime(2026, 12, 1, 9, 0))
+        book(db, provider_name="Kim Lee", type_name="Cleaning",
+             start_at=datetime(2026, 12, 1, 9, 0))
     after = (db.query(Appointment).count(), db.query(AuditLog).count())
     assert before == after
 

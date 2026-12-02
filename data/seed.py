@@ -31,23 +31,29 @@ APPOINTMENT_TYPES = [
     ("Emergency", 30, True),  # only staff may book; the agent escalates instead
 ]
 
-# (name, title, [(weekday, start, end), ...])
+DENTIST_TYPES = ["Exam", "Filling", "Emergency"]
+HYGIENIST_TYPES = ["Cleaning"]
+
+# (name, title, appointment types offered, [(weekday, start, end), ...])
 PROVIDERS = [
     (
         "Dr. Ana Rivera",
         "DDS",
+        DENTIST_TYPES,
         [(d, time(9), time(13)) for d in (MON, TUE, WED)]
         + [(d, time(14), time(18)) for d in (MON, TUE, WED)],
     ),
     (
         "Dr. Ben Okafor",
         "DDS",
+        DENTIST_TYPES,
         [(d, time(8), time(12)) for d in (WED, THU, FRI)]
         + [(d, time(13), time(17)) for d in (WED, THU, FRI)],
     ),
     (
         "Kim Lee",
         "Hygienist",
+        HYGIENIST_TYPES,
         [(d, time(8), time(14)) for d in (TUE, WED, THU, FRI, SAT)],
     ),
 ]
@@ -94,8 +100,9 @@ def seed(session: Session, today: date | None = None) -> Clinic:
     session.add_all(types.values())
 
     providers = []
-    for name, title, hours in PROVIDERS:
+    for name, title, offered, hours in PROVIDERS:
         provider = Provider(clinic=clinic, name=name, title=title)
+        provider.appointment_types = [types[t] for t in offered]
         provider.business_hours = [
             BusinessHours(weekday=wd, start_time=start, end_time=end)
             for wd, start, end in hours

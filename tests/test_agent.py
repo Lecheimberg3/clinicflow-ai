@@ -289,7 +289,8 @@ def test_scheduling_errors_reach_claude_as_tool_errors(db, tools):
 def test_escalation_is_stored_and_audited_without_summary(db, tools):
     run(tools, "verify_patient", **P1)
     result, is_error = run(tools, "escalate_to_human", category="medical_question",
-                           summary="Patient reports tooth pain, lower left.")
+                           summary="Patient reports tooth pain, lower left.",
+                           contact_name=None, callback_phone=None)  # verified: on file
     assert not is_error
 
     escalation = db.get(Escalation, result["escalation_id"])
@@ -302,9 +303,29 @@ def test_escalation_is_stored_and_audited_without_summary(db, tools):
 
 def test_escalation_works_without_verification(db, tools):
     result, is_error = run(tools, "escalate_to_human", category="new_patient",
-                           summary="New patient, callback 555-0150.")
+                           summary="Wants to register as a new patient.",
+                           contact_name="New Person", callback_phone="555-0150")
     assert not is_error
-    assert db.get(Escalation, result["escalation_id"]).patient_id is None
+    escalation = db.get(Escalation, result["escalation_id"])
+    assert escalation.patient_id is None
+    assert (escalation.contact_name, escalation.callback_phone) == ("New Person", "555-0150")
+
+
+@pytest.mark.parametrize("name, phone", [(None, None), ("Pat", None), (None, "555-0150"),
+                                         ("Pat", "n/a"), ("  ", "555-0150")])
+def test_unverified_escalation_needs_name_and_phone(db, tools, name, phone):
+    result, is_error = run(tools, "escalate_to_human", category="medical_question",
+                           summary="Tooth pain.", contact_name=name, callback_phone=phone)
+    assert is_error and "callback phone" in result["error"]
+    assert db.query(Escalation).count() == 0
+
+
+def test_emergency_escalation_never_waits_for_contact_details(db, tools):
+    result, is_error = run(tools, "escalate_to_human", category="emergency",
+                           summary="Swelling towards eye, trouble swallowing.",
+                           contact_name=None, callback_phone=None)
+    assert not is_error
+    assert tools.state.emergency_this_turn is True
 
 
 # --- The agent loop ---------------------------------------------------------
@@ -374,6 +395,41 @@ def test_refusal_returns_safe_message_and_runs_no_tools(db, clinic):
     assert db.query(AuditLog).count() == 0
 
 
+EMERGENCY_CALL = tool_call("escalate_to_human", {
+    "category": "emergency", "summary": "Facial swelling, trouble swallowing.",
+    "contact_name": None, "callback_phone": None})
+
+
+def test_emergency_reply_is_forced_to_open_with_911(db, clinic):
+    agent, _ = make_agent(
+        db, clinic,
+        response(EMERGENCY_CALL, stop_reason="tool_use"),
+        response(text("I've told our staff. Please call 911 now.")),  # 911 not first
+    )
+    answer = agent.reply("My face is swelling and I can't swallow")
+    assert answer.startswith("Please call 911 or go to the nearest emergency room now.")
+
+
+def test_emergency_reply_already_opening_with_911_is_unchanged(db, clinic):
+    agent, _ = make_agent(
+        db, clinic,
+        response(EMERGENCY_CALL, stop_reason="tool_use"),
+        response(text("Call 911 right now. I've also told our staff.")),
+    )
+    assert agent.reply("...") == "Call 911 right now. I've also told our staff."
+
+
+def test_911_backstop_only_applies_in_the_emergency_turn(db, clinic):
+    agent, _ = make_agent(
+        db, clinic,
+        response(EMERGENCY_CALL, stop_reason="tool_use"),
+        response(text("Call 911 now.")),
+        response(text("You're welcome.")),
+    )
+    agent.reply("...")
+    assert agent.reply("Thanks") == "You're welcome."
+
+
 def test_cut_off_tool_call_is_never_run(db, clinic):
     agent, _ = make_agent(
         db, clinic,
@@ -401,31 +457,33 @@ def test_api_outage_gives_friendly_message(db, clinic):
 
 def test_full_booking_conversation(db, clinic):
     """Verify -> find slots -> book, across three patient messages."""
-    exam, lee = type_id(db, "Exam"), provider_id(db, "Kim Lee")
+    cleaning, lee = type_id(db, "Cleaning"), provider_id(db, "Kim Lee")
     agent, client = make_agent(
         db, clinic,
         # Message 1: verify
         response(tool_call("verify_patient", P1, "v"), stop_reason="tool_use"),
         response(text("Thanks Test, you're verified. What would you like to book?")),
         # Message 2: find slots
-        response(tool_call("find_slots", {"appointment_type_id": exam, "start_date": "2026-12-02",
-                                          "end_date": "2026-12-02", "provider_id": lee}, "f"),
+        response(tool_call("find_slots", {"appointment_type_id": cleaning,
+                                          "start_date": "2026-12-02", "end_date": "2026-12-02",
+                                          "provider_id": lee}, "f"),
                  stop_reason="tool_use"),
         response(text("Kim Lee has Wednesday 2 Dec at 08:00. Shall I book it?")),
         # Message 3: book
-        response(tool_call("book_appointment", {"appointment_type_id": exam, "provider_id": lee,
+        response(tool_call("book_appointment", {"appointment_type_id": cleaning,
+                                                "provider_id": lee,
                                                 "start_at": "2026-12-02T08:00",
-                                                "reason": "checkup"}, "b"),
+                                                "reason": "cleaning"}, "b"),
                  stop_reason="tool_use"),
         response(text("Booked!")),
     )
     agent.reply("I'm Test Alvarez, born 14 March 1985")
-    agent.reply("An exam with Kim Lee on Wednesday please")
+    agent.reply("A cleaning with Kim Lee on Wednesday please")
     assert agent.reply("Yes") == "Booked!"
 
     booked = db.query(Appointment).filter_by(
         provider_id=lee, start_at=datetime(2026, 12, 2, 8, 0)
     ).one()
     assert booked.patient.first_name == "Test"
-    assert booked.appointment_type_id == exam
+    assert booked.appointment_type_id == cleaning
     assert client.calls[-1]["messages"][-1]["content"][0]["is_error"] is False

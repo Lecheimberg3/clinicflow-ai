@@ -19,10 +19,12 @@ from datetime import UTC, date, datetime, time
 
 from sqlalchemy import (
     CheckConstraint,
+    Column,
     Enum,
     ForeignKey,
     Index,
     String,
+    Table,
     Text,
     UniqueConstraint,
     event,
@@ -70,6 +72,16 @@ class Clinic(Base):
         return f"<Clinic id={self.id}>"
 
 
+# Which provider offers which appointment types (many-to-many link table).
+# E.g. the hygienist does cleanings; dentists do exams, fillings and emergencies.
+provider_appointment_types = Table(
+    "provider_appointment_types",
+    Base.metadata,
+    Column("provider_id", ForeignKey("providers.id"), primary_key=True),
+    Column("appointment_type_id", ForeignKey("appointment_types.id"), primary_key=True),
+)
+
+
 class Provider(Base):
     """A dentist, doctor, or hygienist who sees patients."""
 
@@ -87,6 +99,13 @@ class Provider(Base):
         back_populates="provider", cascade="all, delete-orphan"
     )
     appointments: Mapped[list["Appointment"]] = relationship(back_populates="provider")
+    # The appointment types this provider can be booked for.
+    appointment_types: Mapped[list["AppointmentType"]] = relationship(
+        secondary=provider_appointment_types
+    )
+
+    def offers(self, appt_type: "AppointmentType") -> bool:
+        return any(t.id == appt_type.id for t in self.appointment_types)
 
     def __repr__(self) -> str:
         return f"<Provider id={self.id}>"
@@ -227,6 +246,9 @@ class Escalation(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     clinic_id: Mapped[int] = mapped_column(ForeignKey("clinics.id"))
     patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"))  # if verified
+    # For people who are not verified, so staff can call back. PHI — never log.
+    contact_name: Mapped[str | None] = mapped_column(String(200))
+    callback_phone: Mapped[str | None] = mapped_column(String(30))
     category: Mapped[EscalationCategory] = mapped_column(
         Enum(EscalationCategory, values_callable=lambda e: [m.value for m in e])
     )
