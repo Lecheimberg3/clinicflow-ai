@@ -8,6 +8,7 @@ of what happened (tool names, stop reasons, request IDs), never message text.
 """
 
 import logging
+import re
 from datetime import datetime
 
 import anthropic
@@ -49,7 +50,11 @@ class FrontDeskAgent:
     def reply(self, patient_text: str) -> str:
         """Handle one patient message and return the agent's answer."""
         self.messages.append({"role": "user", "content": patient_text})
+        self.state.emergency_this_turn = False
+        answer = self._answer()
+        return _emergency_first(answer) if self.state.emergency_this_turn else answer
 
+    def _answer(self) -> str:
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 response = self._call_claude()
@@ -127,6 +132,20 @@ class FrontDeskAgent:
             f"{first_sentence} Please call the clinic at {self.clinic.phone} and our "
             "staff will be happy to help. If this is an emergency, call 911."
         )
+
+
+EMERGENCY_FIRST_LINE = "Please call 911 or go to the nearest emergency room now."
+
+
+def _emergency_first(answer: str) -> str:
+    """Backstop: after an emergency escalation, the reply must OPEN with 911.
+
+    The prompt asks Claude for this; this code guarantees it.
+    """
+    first_sentence = re.split(r"(?<=[.!?])\s", answer.strip(), maxsplit=1)[0]
+    if "911" in first_sentence:
+        return answer
+    return f"{EMERGENCY_FIRST_LINE}\n\n{answer}"
 
 
 def _text_of(response) -> str:

@@ -67,7 +67,8 @@ TOOL_DEFINITIONS = [
     ),
     _tool(
         "list_providers",
-        "List the clinic's providers (dentists and hygienists) with their IDs.",
+        "List the clinic's providers (dentists and hygienists) with their IDs and "
+        "the appointment types each one offers.",
     ),
     _tool(
         "find_slots",
@@ -139,13 +140,23 @@ TOOL_DEFINITIONS = [
         "escalate_to_human",
         "Hand the conversation to clinic staff. Use for emergencies (after telling "
         "the patient to call 911), any symptom or medical question, new patients, "
-        "billing, or anything you can't handle.",
+        "billing, or anything you can't handle. Unless it is an emergency or the "
+        "patient is already verified, you must first ask for their name and a "
+        "callback phone number; the call is rejected without them.",
         {
             "category": {"type": "string", "enum": [c.value for c in EscalationCategory]},
             "summary": {
                 "type": "string",
-                "description": "What staff need to know to follow up, including a "
-                "callback number if the patient gave one.",
+                "description": "What staff need to know to follow up.",
+            },
+            "contact_name": {
+                "type": ["string", "null"],
+                "description": "The person's name, or null if verified / unknown in an emergency.",
+            },
+            "callback_phone": {
+                "type": ["string", "null"],
+                "description": "Phone number staff should call, or null if verified / "
+                "unknown in an emergency.",
             },
         },
     ),
@@ -168,6 +179,8 @@ class ConversationState:
     clinic_id: int
     verified_patient_id: int | None = None
     failed_verifications: int = 0
+    # Set when an emergency escalation happens; the agent resets it each message.
+    emergency_this_turn: bool = False
 
 
 class ToolExecutor:
@@ -223,7 +236,18 @@ class ToolExecutor:
             .where(Provider.clinic_id == self.state.clinic_id, Provider.is_active)
             .order_by(Provider.id)
         )
-        return {"providers": [{"id": p.id, "name": p.name, "title": p.title} for p in providers]}
+        return {
+            "providers": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "title": p.title,
+                    # Bookable types only; staff-only types stay hidden.
+                    "offers": [t.name for t in p.appointment_types if not t.staff_only],
+                }
+                for p in providers
+            ]
+        }
 
     def _find_slots(self, appointment_type_id, start_date, end_date, provider_id) -> dict:
         appt_type = self._bookable_type(appointment_type_id)
@@ -342,14 +366,28 @@ class ToolExecutor:
 
     # --- Escalation ----------------------------------------------------------
 
-    def _escalate_to_human(self, category, summary) -> dict:
+    def _escalate_to_human(self, category, summary, contact_name, callback_phone) -> dict:
         try:
             category = EscalationCategory(category)
         except ValueError:
             raise ToolError(f"Unknown category: {category}")
+
+        contact_name = (contact_name or "").strip() or None
+        callback_phone = (callback_phone or "").strip() or None
+        verified = self.state.verified_patient_id is not None
+        # Staff must be able to reach the person. Emergencies are never delayed.
+        if category != EscalationCategory.EMERGENCY and not verified:
+            if not contact_name or not _looks_like_phone(callback_phone):
+                raise ToolError(
+                    "Not sent yet: staff need a way to reach this person. Ask for their "
+                    "name and a callback phone number, then call escalate_to_human again."
+                )
+
         escalation = Escalation(
             clinic_id=self.state.clinic_id,
             patient_id=self.state.verified_patient_id,
+            contact_name=contact_name,
+            callback_phone=callback_phone,
             category=category,
             summary=summary,
         )
@@ -365,6 +403,8 @@ class ToolExecutor:
             details=f"category={category}",
         )
         self.session.commit()
+        if category == EscalationCategory.EMERGENCY:
+            self.state.emergency_this_turn = True
         return {"escalated": True, "escalation_id": escalation.id}
 
     # --- Helpers -------------------------------------------------------------
@@ -415,6 +455,11 @@ def _describe(a: Appointment) -> dict:
         "end_at": _fmt(a.end_at),
         "status": str(a.status),
     }
+
+
+def _looks_like_phone(text: str | None) -> bool:
+    """At least 7 digits — enough to rule out empty or made-up placeholders."""
+    return text is not None and sum(c.isdigit() for c in text) >= 7
 
 
 def _fmt(dt: datetime) -> str:

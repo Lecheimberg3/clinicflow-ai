@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClinicFlow AI — demo chat</title>
+  <link rel="stylesheet" href="/static/chat.css">
+  <script src="/static/chat.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div>
+        <h1 id="clinic-name">ClinicFlow AI</h1>
+        <p class="subtitle">Virtual front desk</p>
+      </div>
+      <button id="new-chat" class="secondary" type="button">New conversation</button>
+    </header>
+
+    <div class="emergency" role="note">
+      <strong>Medical emergency?</strong> Call 911 or go to the nearest emergency room.
+    </div>
+
+    <main id="messages" class="messages" aria-live="polite" aria-label="Conversation"></main>
+
+    <form id="composer" class="composer" autocomplete="off">
+      <label for="input" class="visually-hidden">Your message</label>
+      <textarea id="input" rows="1" maxlength="2000"
+                placeholder="Type your message…" disabled></textarea>
+      <button id="send" type="submit" disabled>Send</button>
+    </form>
+
+    <footer class="footer">
+      Demo with <strong>synthetic data only</strong>. Do not enter real personal or
+      health information. Try: <em>"I'm Test Alvarez, born 1985-03-14. What
+      appointments do I have?"</em>
+    </footer>
+  </div>
+</body>
+</html>

@@ -29,6 +29,22 @@ def test_seed_creates_expected_data(session):
     assert durations == {"Cleaning": 60, "Exam": 30, "Filling": 45, "Emergency": 30}
 
 
+def test_seed_providers_offer_the_right_types(session):
+    clinic = seed(session)
+    offered = {p.name: sorted(t.name for t in p.appointment_types) for p in clinic.providers}
+    assert offered == {
+        "Dr. Ana Rivera": ["Emergency", "Exam", "Filling"],
+        "Dr. Ben Okafor": ["Emergency", "Exam", "Filling"],
+        "Kim Lee": ["Cleaning"],
+    }
+
+
+def test_seed_appointments_match_what_provider_offers(session):
+    seed(session)
+    for appt in session.query(Appointment):
+        assert appt.provider.offers(appt.appointment_type)
+
+
 def test_only_emergency_is_staff_only(session):
     clinic = seed(session)
     staff_only = {t.name for t in clinic.appointment_types if t.staff_only}
