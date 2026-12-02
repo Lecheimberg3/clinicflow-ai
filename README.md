@@ -19,6 +19,22 @@ cp .env.example .env
 python -m data.seed      # wipes and recreates clinicflow.db with fake data
 ```
 
+## Chat page (browser)
+
+Needs `ANTHROPIC_API_KEY` in `.env`. Every message calls the real Claude API (costs money).
+
+```bash
+uvicorn clinicflow.main:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+Then open http://127.0.0.1:8000 in your browser. Stop the server with Ctrl+C.
+
+## Live agent test (real API, ~$0.15 a run)
+
+```bash
+python scripts/live_test.py        # 5 scenarios with PASS/FAIL checks
+```
+
 ## Chat with the agent (terminal)
 
 Needs `ANTHROPIC_API_KEY` in `.env`. Calls the real Claude API (costs money).

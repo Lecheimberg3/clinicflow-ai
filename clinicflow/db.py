@@ -23,10 +23,10 @@ class Base(DeclarativeBase):
     pass
 
 
-def make_engine(url: str = DATABASE_URL) -> Engine:
+def make_engine(url: str = DATABASE_URL, **engine_options) -> Engine:
     # echo=False on purpose: echo=True would print every SQL statement WITH its
     # values to the log — including patient names and phone numbers (PHI).
-    engine = create_engine(url, echo=False)
+    engine = create_engine(url, echo=False, **engine_options)
 
     if url.startswith("sqlite"):
         # SQLite ignores foreign keys unless you switch them on for every
