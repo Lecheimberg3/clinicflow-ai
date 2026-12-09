@@ -285,9 +285,44 @@ class Escalation(Base):
         default=EscalationStatus.OPEN,
     )
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)  # UTC
+    # Filled in when a staff member closes it from the staff view.
+    resolved_at: Mapped[datetime | None]  # UTC
+    resolved_by_staff_id: Mapped[int | None] = mapped_column(ForeignKey("staff_users.id"))
+    resolution_note: Mapped[str | None] = mapped_column(Text)  # PHI — never log or audit
+
+    resolved_by: Mapped["StaffUser | None"] = relationship()
 
     def __repr__(self) -> str:
         return f"<Escalation id={self.id} category={self.category} status={self.status}>"
+
+
+# ---------------------------------------------------------------------------
+# Staff accounts (for the staff view)
+# ---------------------------------------------------------------------------
+
+
+class StaffUser(Base):
+    """A clinic staff member who can sign in to the staff view.
+
+    One account per person (HIPAA: unique user identification), so the audit
+    log can say exactly who did what ("staff:3"). Deactivate, never delete.
+    """
+
+    __tablename__ = "staff_users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    clinic_id: Mapped[int] = mapped_column(ForeignKey("clinics.id"))
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    display_name: Mapped[str] = mapped_column(String(100))
+    # scrypt hash with a random salt (see clinicflow/staff.py). Never the password.
+    password_hash: Mapped[str] = mapped_column(String(300))
+    is_active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)  # UTC
+
+    clinic: Mapped[Clinic] = relationship()
+
+    def __repr__(self) -> str:
+        return f"<StaffUser id={self.id}>"  # no username or hash
 
 
 # ---------------------------------------------------------------------------
