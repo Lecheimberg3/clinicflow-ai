@@ -176,6 +176,8 @@ class Patient(Base):
     date_of_birth: Mapped[date]  # PHI — used with name to verify identity in chat
     phone: Mapped[str] = mapped_column(String(30))  # PHI — used for reminders
     email: Mapped[str | None] = mapped_column(String(200))  # PHI, optional
+    # Consent to automated reminders (TCPA). Off until the patient opts in.
+    reminders_opt_in: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     clinic: Mapped[Clinic] = relationship(back_populates="patients")
@@ -214,6 +216,31 @@ class Appointment(Base):
 
     def __repr__(self) -> str:
         return f"<Appointment id={self.id} status={self.status}>"
+
+
+class Reminder(Base):
+    """A reminder that was sent for an appointment (see clinicflow/reminders.py).
+
+    Unique per (appointment, start time): the database itself refuses a second
+    reminder for the same visit, while a rescheduled appointment (new start
+    time) can be reminded again. Contact details are not stored here.
+    """
+
+    __tablename__ = "reminders"
+    __table_args__ = (
+        UniqueConstraint(
+            "appointment_id", "appointment_start_at", name="one_reminder_per_start_time"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"))
+    appointment_start_at: Mapped[datetime]  # clinic local time it was sent for
+    channel: Mapped[str] = mapped_column(String(10))  # "sms" or "email"
+    sent_at: Mapped[datetime] = mapped_column(default=utcnow)  # UTC
+
+    def __repr__(self) -> str:
+        return f"<Reminder id={self.id} appointment_id={self.appointment_id}>"
 
 
 # ---------------------------------------------------------------------------
