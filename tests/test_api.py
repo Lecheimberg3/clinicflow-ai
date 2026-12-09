@@ -6,7 +6,6 @@ itself is tested in test_agent.py.)
 """
 
 import time
-from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +14,6 @@ from sqlalchemy.pool import StaticPool
 
 from clinicflow.db import init_db, make_engine
 from clinicflow.main import MAX_MESSAGE_CHARS, create_app
-from data.seed import seed
 
 
 class EchoAgent:
@@ -30,20 +28,6 @@ class EchoAgent:
     def reply(self, patient_text):
         self.heard.append(patient_text)
         return f"echo: {patient_text}"
-
-
-@pytest.fixture
-def session_factory():
-    # One shared in-memory database, usable from the server's worker threads.
-    engine = make_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-    init_db(engine)
-    factory = sessionmaker(bind=engine)
-    with factory() as s:
-        seed(s, today=date(2026, 12, 1))
-    yield factory
-    engine.dispose()
 
 
 def make_client(session_factory, **options) -> TestClient:

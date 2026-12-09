@@ -29,6 +29,20 @@ uvicorn clinicflow.main:create_app --factory --host 127.0.0.1 --port 8000
 
 Then open http://127.0.0.1:8000 in your browser. Stop the server with Ctrl+C.
 
+## Staff view (escalations + audit log)
+
+Create your own staff account (asks for a password, minimum 12 characters, hidden as you type):
+
+```bash
+python -m clinicflow.staff add-user frontdesk --name "Front Desk"
+```
+
+Start the server (see above) and open http://127.0.0.1:8000/staff. Escalations
+the agent created appear there, emergencies first. Opening one shows who to
+call back and is recorded in the audit log. Design: [docs/step-6-staff-view.md](docs/step-6-staff-view.md).
+
+Reseeding the database (`python -m data.seed`) deletes staff accounts too, so add yours again afterwards.
+
 ## Live agent test (real API, ~$0.15 a run)
 
 ```bash

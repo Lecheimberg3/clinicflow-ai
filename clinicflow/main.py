@@ -7,6 +7,8 @@ Endpoints:
     GET  /                                   the chat page
     POST /api/conversations                  start a conversation
     POST /api/conversations/{id}/messages    send a patient message, get the reply
+    GET  /staff                              the staff view (sign-in required)
+    /api/staff/...                           staff API, see clinicflow/staff_api.py
 
 Privacy & security choices:
 - Conversation IDs are long random secrets. Whoever holds an ID holds that
@@ -34,6 +36,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from clinicflow.models import Clinic
+from clinicflow.staff import (
+    SESSION_IDLE_SECONDS,
+    SESSION_MAX_SECONDS,
+    LoginLimiter,
+    StaffSessionStore,
+)
+from clinicflow.staff_api import build_staff_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 MAX_MESSAGE_CHARS = 2000
@@ -121,6 +130,9 @@ def create_app(
     agent_factory: AgentFactory = _real_agent,
     max_conversations: int = MAX_CONVERSATIONS,
     idle_timeout: float = IDLE_TIMEOUT_SECONDS,
+    staff_idle_timeout: float = SESSION_IDLE_SECONDS,
+    staff_max_age: float = SESSION_MAX_SECONDS,
+    secure_cookies: bool = False,  # set True when served over HTTPS
 ) -> FastAPI:
     """Build the web app. Tests pass their own database and a fake agent."""
     if session_factory is None:
@@ -133,6 +145,8 @@ def create_app(
     # No auto-generated API docs pages: less to expose.
     app = FastAPI(title="ClinicFlow AI (demo)", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.conversations = store
+    app.state.staff_sessions = StaffSessionStore(staff_idle_timeout, staff_max_age)
+    app.state.login_limiter = LoginLimiter()
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -151,7 +165,19 @@ def create_app(
     def chat_page():
         return FileResponse(STATIC_DIR / "chat.html")
 
+    @app.get("/staff", include_in_schema=False)
+    def staff_page():
+        return FileResponse(STATIC_DIR / "staff.html")
+
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.include_router(
+        build_staff_router(
+            session_factory,
+            app.state.staff_sessions,
+            app.state.login_limiter,
+            secure_cookies=secure_cookies,
+        )
+    )
 
     @app.post("/api/conversations", response_model=NewConversationOut)
     def start_conversation():

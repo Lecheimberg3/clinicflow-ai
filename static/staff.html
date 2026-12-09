@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClinicFlow AI — staff</title>
+  <link rel="stylesheet" href="/static/staff.css">
+  <script src="/static/staff.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Staff view</h1>
+      <p class="subtitle" id="clinic-name">ClinicFlow AI</p>
+    </div>
+    <div class="who" id="who" hidden>
+      <span id="staff-name"></span>
+      <button id="logout" class="secondary" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <!-- Sign-in -->
+  <section id="login-view" class="card narrow" hidden>
+    <h2>Sign in</h2>
+    <form id="login-form" autocomplete="on">
+      <label>Username <input id="username" name="username" autocomplete="username" required maxlength="50"></label>
+      <label>Password <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit">Sign in</button>
+    </form>
+    <p class="hint">No account? Create one with <code>python -m clinicflow.staff add-user &lt;username&gt;</code></p>
+  </section>
+
+  <!-- Signed in -->
+  <main id="main-view" hidden>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="escalations" role="tab" type="button">Escalations</button>
+      <button class="tab" data-tab="audit" role="tab" type="button">Audit log</button>
+    </nav>
+    <p id="notice" class="error" role="alert"></p>
+
+    <!-- Escalations -->
+    <section id="tab-escalations" class="split">
+      <div class="card">
+        <div class="toolbar">
+          <label>Show
+            <select id="esc-filter">
+              <option value="open" selected>Open</option>
+              <option value="resolved">Resolved</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+          <span class="muted small">Refreshes every 30 s</span>
+        </div>
+        <table class="list">
+          <thead><tr><th>#</th><th>Category</th><th>Created</th><th>Patient?</th><th>Status</th></tr></thead>
+          <tbody id="esc-rows"></tbody>
+        </table>
+        <p id="esc-empty" class="muted" hidden>Nothing here.</p>
+      </div>
+
+      <div class="card" id="esc-detail-card">
+        <p class="muted" id="esc-placeholder">Select an escalation to see who to call back.
+          Opening one is recorded in the audit log.</p>
+        <div id="esc-detail" hidden>
+          <h2 id="esc-title"></h2>
+          <dl id="esc-fields"></dl>
+          <form id="resolve-form" hidden>
+            <label>Resolution note (optional)
+              <textarea id="resolve-note" rows="3" maxlength="1000"
+                        placeholder="e.g. Called back, booked a visit"></textarea>
+            </label>
+            <button type="submit">Mark resolved</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Audit log -->
+    <section id="tab-audit" class="card" hidden>
+      <div class="toolbar">
+        <label>Action
+          <select id="audit-filter"><option value="">All actions</option></select>
+        </label>
+        <span class="muted small">Read-only. Details never contain patient information.</span>
+      </div>
+      <table class="list">
+        <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+        <tbody id="audit-rows"></tbody>
+      </table>
+      <button id="audit-older" class="secondary" type="button" hidden>Older</button>
+    </section>
+  </main>
+
+  <footer class="footer">Demo with <strong>synthetic data only</strong>. Contents are confidential: authorized staff only.</footer>
+</body>
+</html>
