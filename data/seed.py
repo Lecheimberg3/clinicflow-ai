@@ -58,7 +58,8 @@ PROVIDERS = [
     ),
 ]
 
-# (first, last, date_of_birth, phone, email)
+# (first, last, date_of_birth, phone, email). Everyone has opted in to reminders
+# except the names in NO_REMINDER_CONSENT, so the demo shows the consent rule.
 PATIENTS = [
     ("Test", "Alvarez", date(1985, 3, 14), "555-0101", "t.alvarez@example.com"),
     ("Sample", "Brooks", date(1992, 7, 2), "555-0102", "s.brooks@example.com"),
@@ -71,6 +72,9 @@ PATIENTS = [
     ("Trial", "Ivanova", date(1972, 8, 19), "555-0109", "t.ivanova@example.com"),
     ("Synthetic", "Jones", date(1995, 6, 25), "555-0110", "s.jones@example.com"),
 ]
+
+
+NO_REMINDER_CONSENT = {"Eriksen", "Haddad"}
 
 
 def next_weekday(start: date, weekday: int) -> date:
@@ -111,7 +115,15 @@ def seed(session: Session, today: date | None = None) -> Clinic:
     session.add_all(providers)
 
     patients = [
-        Patient(clinic=clinic, first_name=f, last_name=l, date_of_birth=dob, phone=p, email=e)
+        Patient(
+            clinic=clinic,
+            first_name=f,
+            last_name=l,
+            date_of_birth=dob,
+            phone=p,
+            email=e,
+            reminders_opt_in=l not in NO_REMINDER_CONSENT,
+        )
         for f, l, dob, p, e in PATIENTS
     ]
     session.add_all(patients)

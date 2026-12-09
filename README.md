@@ -45,6 +45,17 @@ python -m clinicflow.agent.cli
 
 Try: "Hi, I'm Test Alvarez, born 1985-03-14. What appointments do I have?"
 
+## Appointment reminders (simulated)
+
+Sends one reminder per booked appointment in the next 24 hours, to patients who
+opted in, between 08:00 and 20:00 clinic time. Nothing is really sent: messages
+go to an in-memory outbox and the log shows only masked details. Safe to run
+repeatedly; no one is reminded twice. Design: [docs/step-5-reminders.md](docs/step-5-reminders.md).
+
+```bash
+python -m clinicflow.reminders
+```
+
 ## Run tests
 
 ```bash
